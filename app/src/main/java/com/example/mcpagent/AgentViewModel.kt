@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 enum class MessageRole { USER, AGENT, SYSTEM }
 
@@ -19,9 +18,11 @@ data class ChatMessage(
 )
 
 data class PendingApproval(
+    val approvalId: String,
+    val approvalToken: String,
     val toolName: String,
-    val argumentsJson: String,
-    val command: String
+    val arguments: String,
+    val reason: String
 )
 
 data class AgentUiState(
@@ -29,6 +30,7 @@ data class AgentUiState(
     val tools: List<McpTool> = emptyList(),
     val pendingApproval: PendingApproval? = null,
     val busy: Boolean = false,
+    val engine: String = "fallback",
     val connected: Boolean = false
 )
 
@@ -52,7 +54,7 @@ class AgentViewModel(private val repository: AgentRepository) {
             repository.fetchTools()
                 .onSuccess { tools ->
                     _uiState.update { it.copy(tools = tools, busy = false, connected = true) }
-                    addMessage(MessageRole.SYSTEM, "متصل. ${tools.size} أداة متاحة.")
+                    addMessage(MessageRole.SYSTEM, "متصل. ${tools.size} أدوات متاحة.")
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(busy = false, connected = false) }
@@ -63,35 +65,26 @@ class AgentViewModel(private val repository: AgentRepository) {
 
     fun sendCommand(command: String) {
         val text = command.trim()
-        if (text.isEmpty()) return
+        if (text.isEmpty() || _uiState.value.busy) return
         addMessage(MessageRole.USER, text)
-
-        val tools = _uiState.value.tools
-        if (tools.isEmpty()) {
-            addMessage(MessageRole.SYSTEM, "مفيش أدوات محمّلة. اضغط تحديث الأدوات بعد ضبط الإعدادات.")
-            return
+        _uiState.update { it.copy(busy = true) }
+        scope.launch {
+            repository.chat(text)
+                .onSuccess { outcome -> handleOutcome(outcome) }
+                .onFailure { error ->
+                    _uiState.update { it.copy(busy = false) }
+                    addMessage(MessageRole.SYSTEM, "فشل الإرسال: ${error.message ?: "خطأ غير معروف"}")
+                }
         }
-
-        val resolved = resolve(tools, text)
-        if (resolved == null) {
-            addMessage(MessageRole.SYSTEM, hint(tools))
-            return
-        }
-
-        val (tool, args) = resolved
-        _uiState.update { it.copy(pendingApproval = PendingApproval(tool.name, args, text)) }
     }
 
     fun approveTool() {
         val pending = _uiState.value.pendingApproval ?: return
         _uiState.update { it.copy(pendingApproval = null, busy = true) }
-        addMessage(MessageRole.SYSTEM, "تشغيل ${pending.toolName} ...")
+        addMessage(MessageRole.SYSTEM, "تمت الموافقة، جاري التنفيذ...")
         scope.launch {
-            repository.callTool(pending.toolName, pending.argumentsJson)
-                .onSuccess { output ->
-                    _uiState.update { it.copy(busy = false) }
-                    addMessage(MessageRole.AGENT, output)
-                }
+            repository.approve(pending.approvalId, pending.approvalToken)
+                .onSuccess { outcome -> handleOutcome(outcome) }
                 .onFailure { error ->
                     _uiState.update { it.copy(busy = false) }
                     addMessage(MessageRole.SYSTEM, "فشل التنفيذ: ${error.message ?: "خطأ غير معروف"}")
@@ -101,59 +94,51 @@ class AgentViewModel(private val repository: AgentRepository) {
 
     fun denyTool() {
         val pending = _uiState.value.pendingApproval ?: return
-        _uiState.update { it.copy(pendingApproval = null) }
-        addMessage(MessageRole.SYSTEM, "تم رفض تشغيل ${pending.toolName}.")
+        _uiState.update { it.copy(pendingApproval = null, busy = true) }
+        scope.launch {
+            repository.deny(pending.approvalId, pending.approvalToken)
+                .onSuccess { outcome -> handleOutcome(outcome) }
+                .onFailure { error ->
+                    _uiState.update { it.copy(busy = false) }
+                    addMessage(MessageRole.SYSTEM, "فشل الرفض: ${error.message ?: "خطأ غير معروف"}")
+                }
+        }
     }
 
-    private fun resolve(tools: List<McpTool>, text: String): Pair<McpTool, String>? {
-        val firstToken = text.substringBefore(' ').trim()
-        val rest = text.removePrefix(firstToken).trim()
-
-        val named = tools.firstOrNull { it.name.equals(firstToken, ignoreCase = true) }
-        if (named != null) return named to argumentsFor(named, rest)
-
-        val genericNames = listOf("chat", "ask", "agent", "run", "query", "prompt", "execute")
-        val generic = tools.firstOrNull { it.name.lowercase() in genericNames }
-        if (generic != null) return generic to argumentsFor(generic, text)
-
-        if (tools.size == 1) return tools[0] to argumentsFor(tools[0], text)
-        return null
-    }
-
-    /** Fills the tool's single required string argument with the typed text, or uses the JSON the user typed. */
-    private fun argumentsFor(tool: McpTool, value: String): String {
-        val trimmed = value.trim()
-        if (trimmed.startsWith("{")) return trimmed
-
-        val schema = runCatching { JSONObject(tool.inputSchema) }.getOrNull() ?: return "{}"
-        val properties = schema.optJSONObject("properties") ?: return "{}"
-        val required = schema.optJSONArray("required")
-
-        val requiredNames = ArrayList<String>()
-        if (required != null) {
-            for (i in 0 until required.length()) requiredNames.add(required.optString(i))
+    private fun handleOutcome(outcome: ChatOutcome) {
+        when (outcome) {
+            is ChatOutcome.Reply -> {
+                _uiState.update { it.copy(busy = false, engine = outcome.engine) }
+                addMessage(MessageRole.AGENT, outcome.text)
+            }
+            is ChatOutcome.Executed -> {
+                _uiState.update { it.copy(busy = false, engine = outcome.engine) }
+                if (outcome.reply.isNotBlank() && outcome.reply != outcome.result) {
+                    addMessage(MessageRole.AGENT, outcome.reply)
+                    addMessage(MessageRole.SYSTEM, "نتيجة ${outcome.toolName}: ${outcome.result}")
+                } else {
+                    addMessage(MessageRole.AGENT, outcome.result.ifBlank { outcome.reply })
+                }
+            }
+            is ChatOutcome.ApprovalRequired -> {
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        pendingApproval = PendingApproval(
+                            approvalId = outcome.approvalId,
+                            approvalToken = outcome.approvalToken,
+                            toolName = outcome.toolName,
+                            arguments = outcome.arguments,
+                            reason = outcome.reason
+                        )
+                    )
+                }
+                addMessage(MessageRole.SYSTEM, "الأداة ${outcome.toolName} محتاجة موافقتك قبل التنفيذ.")
+            }
+            is ChatOutcome.Denied -> {
+                _uiState.update { it.copy(busy = false) }
+                addMessage(MessageRole.SYSTEM, outcome.text)
+            }
         }
-
-        val stringKeys = ArrayList<String>()
-        val keys = properties.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            val prop = properties.optJSONObject(key)
-            val type = prop?.optString("type").orEmpty()
-            if (type == "string" || type.isEmpty()) stringKeys.add(key)
-        }
-
-        val target = when {
-            requiredNames.size == 1 && stringKeys.contains(requiredNames[0]) -> requiredNames[0]
-            stringKeys.size == 1 -> stringKeys[0]
-            else -> return "{}"
-        }
-        return JSONObject().put(target, trimmed).toString()
-    }
-
-    private fun hint(tools: List<McpTool>): String {
-        val names = tools.joinToString("، ") { it.name }
-        val example = tools.first().name
-        return "مش قادر أحدد الأداة. اكتب اسم الأداة وبعدها الوسائط JSON، مثل: $example {\"query\":\"...\"}. الأدوات المتاحة: $names"
     }
 }

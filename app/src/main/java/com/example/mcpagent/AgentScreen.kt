@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -34,6 +36,8 @@ fun AgentScreen(
     messages: List<ChatMessage>,
     tools: List<McpTool>,
     pendingApproval: PendingApproval?,
+    busy: Boolean,
+    engine: String,
     onSendCommand: (String) -> Unit,
     onApproveTool: () -> Unit,
     onDenyTool: () -> Unit
@@ -58,11 +62,23 @@ fun AgentScreen(
             ) {
                 items(tools) { tool ->
                     AssistChip(
-                        onClick = { input = "${tool.name} " },
+                        onClick = { input = tool.name + " " },
                         label = { Text(tool.name) }
                     )
                 }
             }
+        }
+
+        if (messages.isEmpty()) {
+            Text(
+                text = "اكتب أمر بالعربي، مثل: «اعرض الملفات» أو «أضف مهمة في tasks.md: مراجعة التقرير».\n" +
+                    "المحرك الحالي: " + if (engine == "gemini") "Gemini" else "الراوتر المحلي (من غير مفتاح Gemini)",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            )
         }
 
         LazyColumn(
@@ -75,6 +91,19 @@ fun AgentScreen(
         ) {
             items(messages) { message ->
                 MessageRow(message)
+            }
+        }
+
+        if (busy) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.widthIn(max = 18.dp))
+                Text("جاري التنفيذ...", style = MaterialTheme.typography.bodySmall)
             }
         }
 
@@ -92,8 +121,13 @@ fun AgentScreen(
                         "موافقة مطلوبة: ${pendingApproval.toolName}",
                         style = MaterialTheme.typography.titleSmall
                     )
+                    Text(pendingApproval.reason, style = MaterialTheme.typography.bodySmall)
                     Text(
-                        pendingApproval.argumentsJson,
+                        "الوسائط: ${pendingApproval.arguments}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "رقم الموافقة: ${pendingApproval.approvalId}",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,7 +149,7 @@ fun AgentScreen(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("اكتب أمر أو اسم أداة + JSON") },
+                placeholder = { Text("اكتب أمر...") },
                 maxLines = 4
             )
             Button(
@@ -124,7 +158,8 @@ fun AgentScreen(
                         onSendCommand(input)
                         input = ""
                     }
-                }
+                },
+                enabled = !busy
             ) {
                 Text("إرسال")
             }

@@ -41,7 +41,7 @@ fun SettingsScreen(
         OutlinedTextField(
             value = baseUrl,
             onValueChange = { baseUrl = it },
-            label = { Text("عنوان الخادم (Base URL)") },
+            label = { Text("عنوان الجسر (Base URL)") },
             placeholder = { Text("https://example.com") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -50,13 +50,13 @@ fun SettingsScreen(
         OutlinedTextField(
             value = token,
             onValueChange = { token = it },
-            label = { Text("Bearer Token") },
+            label = { Text("رمز الاتصال (Bearer Token)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
 
         Text(
-            "سيب التوكن فاضي لو الخادم مش محتاج مصادقة.",
+            "التوكن بيتبعت للجسر في كل طلب. مفتاح Gemini (لو موجود) بيتحط على الخادم مش هنا.",
             style = MaterialTheme.typography.bodySmall
         )
 

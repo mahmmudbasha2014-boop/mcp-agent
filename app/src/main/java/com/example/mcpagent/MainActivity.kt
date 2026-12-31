@@ -18,6 +18,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val settingsStore = SettingsStore(this)
+
+        // Debug builds can be pre-filled from adb (used by the CI smoke test).
+        if (BuildConfig.DEBUG) {
+            val base = intent.getStringExtra("base_url")
+            val token = intent.getStringExtra("bridge_token")
+            if (!base.isNullOrBlank() && !token.isNullOrBlank()) {
+                settingsStore.save(base, token)
+            }
+        }
+        val autoMessage = if (BuildConfig.DEBUG) intent.getStringExtra("auto_message") else null
+
         var currentSettings = settingsStore.load()
 
         setContent {
@@ -37,6 +48,13 @@ class MainActivity : ComponentActivity() {
                 }
                 var viewModel by remember { mutableStateOf(AgentViewModel(repository)) }
 
+                if (autoMessage != null) {
+                    LaunchedEffect(autoMessage) {
+                        viewModel.refreshTools()
+                        viewModel.sendCommand(autoMessage)
+                    }
+                }
+
                 if (showSettings) {
                     SettingsScreen(
                         initialSettings = currentSettings,
@@ -50,9 +68,10 @@ class MainActivity : ComponentActivity() {
 
                             lifecycleScope.launch {
                                 statusMessage = "جاري اختبار الاتصال..."
-                                newRepo.fetchTools()
-                                    .onSuccess { tools ->
-                                        statusMessage = "تم الاتصال بنجاح (${tools.size} أدوات متاحة)"
+                                newRepo.health()
+                                    .onSuccess { health ->
+                                        statusMessage = "متصل بالجسر (نسخة ${health.version}) — محرك: " +
+                                            if (health.engine == "gemini") "Gemini" else "الراوتر المحلي"
                                     }
                                     .onFailure { err ->
                                         statusMessage = "فشل الاتصال: ${err.message}"
@@ -87,6 +106,8 @@ class MainActivity : ComponentActivity() {
                                 messages = uiState.messages,
                                 tools = uiState.tools,
                                 pendingApproval = uiState.pendingApproval,
+                                busy = uiState.busy,
+                                engine = uiState.engine,
                                 onSendCommand = viewModel::sendCommand,
                                 onApproveTool = viewModel::approveTool,
                                 onDenyTool = viewModel::denyTool
