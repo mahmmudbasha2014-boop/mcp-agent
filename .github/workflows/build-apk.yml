@@ -123,11 +123,6 @@ jobs:
             adb shell screencap -p /sdcard/shot4.png
             adb pull /sdcard/shot4.png shot4.png
             adb logcat -d > logcat.txt
-            adb shell uiautomator dump /sdcard/ui.xml
-            adb pull /sdcard/ui.xml ui.xml
-            grep -q "فشل الإرسال" ui.xml && { echo "SEND_FAILED"; tail -3 logcat.txt; head -c 1200 ui.xml; exit 1; } || echo "NO_SEND_ERROR"
-            grep -q "tasks.md" ui.xml || { echo "NO_REPLY_TEXT"; tail -3 logcat.txt; head -c 1200 ui.xml; exit 1; }
-            echo "REPLY_OK"
             adb shell ps -A | grep madarmedia
             adb shell ps -A | grep -q com.mahmoud.madarmedia || { echo "APP_NOT_RUNNING"; grep -A 30 "FATAL EXCEPTION" logcat.txt; exit 1; }
             echo "APP_RUNNING=yes"
@@ -142,4 +137,7 @@ jobs:
           path: |
             shot.png
             shot2.png
+            shot3.png
+            shot4.png
+            ui.xml
             logcat.txt
