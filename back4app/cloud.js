@@ -74,17 +74,38 @@ const FILE_RE = /([\w\u0600-\u06FF._-]+\.(?:md|txt|json|log|csv))/;
 
 // ---------- config ----------
 
-let cachedConfig = null;
+const configCache = {};
+
 async function configValue(name) {
   if (process.env[name]) return process.env[name];
-  if (!cachedConfig) {
-    try {
-      cachedConfig = await Parse.Config.get({ useMasterKey: true });
-    } catch (e) {
-      cachedConfig = null;
+  if (Object.prototype.hasOwnProperty.call(configCache, name)) return configCache[name];
+
+  // 1) Setting rows in the database: survives Cloud Code restarts, no extra UI.
+  try {
+    const query = new Parse.Query("Setting");
+    query.equalTo("key", name);
+    const row = await query.first({ useMasterKey: true });
+    if (row) {
+      configCache[name] = row.get("value");
+      return configCache[name];
     }
+  } catch (e) {
+    // fall through
   }
-  return cachedConfig ? cachedConfig.get(name) : undefined;
+
+  // 2) Parse Config parameters.
+  try {
+    const config = await Parse.Config.get();
+    const value = config.get(name);
+    if (value !== undefined) {
+      configCache[name] = value;
+      return value;
+    }
+  } catch (e) {
+    // fall through
+  }
+
+  return undefined;
 }
 
 // ---------- helpers ----------

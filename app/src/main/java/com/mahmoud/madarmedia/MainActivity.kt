@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
                 var repository by remember {
                     mutableStateOf(
                         AgentRepository(
-                            baseUrl = currentSettings.baseUrl.ifBlank { "https://example.com" },
+                            baseUrl = currentSettings.baseUrl.ifBlank { ParseKeys.DEFAULT_BASE_URL },
                             bearerToken = currentSettings.bearerToken
                         )
                     )

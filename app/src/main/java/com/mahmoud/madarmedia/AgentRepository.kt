@@ -38,9 +38,13 @@ sealed class ChatOutcome {
 }
 
 /**
- * Talks to the bridge: /health, /tools, /chat, /chat/approve, /chat/deny.
- * The app never decides that something is approved; the server issues an
- * approval id + one-time token and the app only sends that token back.
+ * Talks to the bridge, which runs as Back4App Cloud Functions:
+ *   POST {baseUrl}/health | /tools | /chat | /approve | /deny
+ *
+ * Parse's client keys identify the app (they are public by design); the
+ * bearer token identifies the user. The app never decides that something is
+ * approved: the server issues an approval id + one-time token, and the app
+ * only sends that token back.
  */
 class AgentRepository(
     private val baseUrl: String,
@@ -48,23 +52,22 @@ class AgentRepository(
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(180, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
         .build()
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
-    private fun url(path: String): String = baseUrl.trim().trimEnd('/') + path
-
-    private fun request(path: String): Request.Builder =
-        Request.Builder()
-            .url(url(path))
-            .header("Authorization", "Bearer ${bearerToken.trim()}")
-
-    private fun post(path: String, body: JSONObject): Request =
-        request(path)
+    private fun post(function: String, body: JSONObject): Request {
+        val url = baseUrl.trim().trimEnd('/') + "/" + function
+        return Request.Builder()
+            .url(url)
             .post(body.toString().toRequestBody(jsonMedia))
             .header("Content-Type", "application/json")
+            .header("X-Parse-Application-Id", ParseKeys.APP_ID)
+            .header("X-Parse-REST-API-Key", ParseKeys.REST_KEY)
+            .apply { if (bearerToken.isNotBlank()) header("Authorization", "Bearer ${bearerToken.trim()}") }
             .build()
+    }
 
     private fun execute(request: Request): Pair<Int, String> {
         client.newCall(request).execute().use { response ->
@@ -73,15 +76,25 @@ class AgentRepository(
     }
 
     private fun errorMessage(code: Int, body: String): String {
-        val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull()
-        return if (!detail.isNullOrBlank()) detail else "HTTP $code"
+        val json = runCatching { JSONObject(body) }.getOrNull()
+        val detail = json?.optString("detail").orEmpty()
+        if (detail.isNotBlank()) return detail
+        val parseError = json?.optString("error").orEmpty()
+        if (parseError.isNotBlank()) return parseError
+        return "HTTP $code"
+    }
+
+    /** Cloud Functions wrap the payload in {"result": {...}}. */
+    private fun unwrap(body: String): JSONObject {
+        val json = JSONObject(body)
+        return json.optJSONObject("result") ?: json
     }
 
     suspend fun health(): Result<BridgeHealth> = withContext(Dispatchers.IO) {
         runCatching {
-            val (code, body) = execute(request("/health").get().build())
+            val (code, body) = execute(post("health", JSONObject()))
             if (code !in 200..299) error(errorMessage(code, body))
-            val json = JSONObject(body)
+            val json = unwrap(body)
             BridgeHealth(
                 ok = json.optString("status") == "ok",
                 version = json.optString("version"),
@@ -93,9 +106,9 @@ class AgentRepository(
 
     suspend fun fetchTools(): Result<List<McpTool>> = withContext(Dispatchers.IO) {
         runCatching {
-            val (code, body) = execute(request("/tools").get().build())
+            val (code, body) = execute(post("tools", JSONObject()))
             if (code !in 200..299) error(errorMessage(code, body))
-            val arr = JSONObject(body).optJSONArray("tools") ?: JSONArray()
+            val arr = unwrap(body).optJSONArray("tools") ?: JSONArray()
             val tools = ArrayList<McpTool>()
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
@@ -114,33 +127,27 @@ class AgentRepository(
 
     suspend fun chat(message: String): Result<ChatOutcome> = withContext(Dispatchers.IO) {
         runCatching {
-            val payload = JSONObject().put("message", message)
-            val (code, body) = execute(post("/chat", payload))
+            val (code, body) = execute(post("chat", JSONObject().put("message", message)))
             if (code !in 200..299) error(errorMessage(code, body))
-            parseOutcome(JSONObject(body))
+            parseOutcome(unwrap(body))
         }
     }
 
     suspend fun approve(approvalId: String, approvalToken: String): Result<ChatOutcome> = withContext(Dispatchers.IO) {
         runCatching {
-            val payload = JSONObject()
-                .put("approval_id", approvalId)
-                .put("approval_token", approvalToken)
-            val (code, body) = execute(post("/chat/approve", payload))
+            val payload = JSONObject().put("approval_id", approvalId).put("approval_token", approvalToken)
+            val (code, body) = execute(post("approve", payload))
             if (code !in 200..299) error(errorMessage(code, body))
-            parseOutcome(JSONObject(body))
+            parseOutcome(unwrap(body))
         }
     }
 
     suspend fun deny(approvalId: String, approvalToken: String): Result<ChatOutcome> = withContext(Dispatchers.IO) {
         runCatching {
-            val payload = JSONObject()
-                .put("approval_id", approvalId)
-                .put("approval_token", approvalToken)
-            val (code, body) = execute(post("/chat/deny", payload))
+            val payload = JSONObject().put("approval_id", approvalId).put("approval_token", approvalToken)
+            val (code, body) = execute(post("deny", payload))
             if (code !in 200..299) error(errorMessage(code, body))
-            val json = JSONObject(body)
-            ChatOutcome.Denied(json.optString("reply", "تم الرفض."))
+            ChatOutcome.Denied(unwrap(body).optString("reply", "تم الرفض."))
         }
     }
 
@@ -170,4 +177,11 @@ class AgentRepository(
             )
         }
     }
+}
+
+/** Parse client keys: public identifiers, not secrets. */
+object ParseKeys {
+    const val APP_ID = "O0YBvXzWpnHu8IkyTomkoQRtusgGgesKr6nxUjDZ"
+    const val REST_KEY = "zUU9XLBzeHH2DAOxN5cr8d3MfWVLk8dwoL97hwOL"
+    const val DEFAULT_BASE_URL = "https://parseapi.back4app.com/functions"
 }
