@@ -135,7 +135,18 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     AvatarBadge(avatar = avatarById(avatarId), size = 56.dp)
-                                    Text("Madar Media", style = MaterialTheme.typography.titleLarge)
+                                    Column {
+                                        Text("Madar Media", style = MaterialTheme.typography.titleLarge)
+                                        // Only ever shows an engine the server actually named in a reply.
+                                        Text(
+                                            when (uiState.lastEngine) {
+                                                null -> "لسه متصلش"
+                                                "gemini" -> "Gemini"
+                                                else -> "الراوتر المحلي"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
                                 }
                                 TextButton(onClick = {
                                     statusMessage = null
@@ -152,7 +163,6 @@ class MainActivity : ComponentActivity() {
                                 tools = uiState.tools,
                                 pendingApproval = uiState.pendingApproval,
                                 busy = uiState.busy,
-                                engine = uiState.engine,
                                 avatar = avatarById(avatarId),
                                 onSendCommand = viewModel::sendCommand,
                                 onApproveTool = viewModel::approveTool,

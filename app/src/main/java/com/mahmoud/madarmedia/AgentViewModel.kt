@@ -30,7 +30,7 @@ data class AgentUiState(
     val tools: List<McpTool> = emptyList(),
     val pendingApproval: PendingApproval? = null,
     val busy: Boolean = false,
-    val engine: String = "fallback",
+    val lastEngine: String? = null,
     val connected: Boolean = false
 )
 
@@ -141,11 +141,11 @@ class AgentViewModel(private val repository: AgentRepository) {
                 continueLoop(0)
             }
             is ChatOutcome.Reply -> {
-                _uiState.update { it.copy(busy = false, engine = outcome.engine) }
+                _uiState.update { it.copy(busy = false, lastEngine = outcome.engine.ifBlank { null }) }
                 addMessage(MessageRole.AGENT, outcome.text)
             }
             is ChatOutcome.Executed -> {
-                _uiState.update { it.copy(busy = false, engine = outcome.engine) }
+                _uiState.update { it.copy(busy = false, lastEngine = outcome.engine.ifBlank { null }) }
                 if (outcome.reply.isNotBlank() && outcome.reply != outcome.result) {
                     addMessage(MessageRole.AGENT, outcome.reply)
                     addMessage(MessageRole.SYSTEM, "نتيجة ${outcome.toolName}: ${outcome.result}")

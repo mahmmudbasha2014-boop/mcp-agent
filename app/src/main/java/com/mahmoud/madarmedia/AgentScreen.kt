@@ -38,7 +38,6 @@ fun AgentScreen(
     tools: List<McpTool>,
     pendingApproval: PendingApproval?,
     busy: Boolean,
-    engine: String,
     avatar: MadarAvatar = MadarAvatars[0],
     onSendCommand: (String) -> Unit,
     onApproveTool: () -> Unit,
