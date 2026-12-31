@@ -1,0 +1,29 @@
+name: Daily review
+
+# Back4App's own scheduler is a paid feature, so the daily review runs here:
+# GitHub's scheduler is free and needs no card. 06:00 UTC = 08:00 Cairo.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the bridge to review the last 24h
+        env:
+          BRIDGE_TOKEN: ${{ secrets.BRIDGE_TOKEN }}
+        run: |
+          set -e
+          if [ -z "$BRIDGE_TOKEN" ]; then echo "BRIDGE_TOKEN secret missing"; exit 1; fi
+          RESPONSE=$(curl -sS -X POST "https://parseapi.back4app.com/functions/reviewRun" \
+            -H "X-Parse-Application-Id: O0YBvXzWpnHu8IkyTomkoQRtusgGgesKr6nxUjDZ" \
+            -H "X-Parse-REST-API-Key: zUU9XLBzeHH2DAOxN5cr8d3MfWVLk8dwoL97hwOL" \
+            -H "Authorization: Bearer $BRIDGE_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{}')
+          echo "$RESPONSE" | jq -r '"summary: " + (.result.summary // "?")'
+          echo "$RESPONSE" | jq -r '"status: " + (.result.status // "?")'
+          echo "$RESPONSE" | jq -r '"proposals: " + ((.result.proposals // []) | length | tostring)'
+          echo "$RESPONSE" | jq -e '.result.status != null' > /dev/null

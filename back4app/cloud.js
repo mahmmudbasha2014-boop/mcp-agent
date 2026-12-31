@@ -1162,6 +1162,231 @@ Parse.Cloud.define("memoryExport", async function (req) {
   };
 });
 
+
+// ---------- daily review ----------
+// The agent looks at its own last 24h and PROPOSES changes. It can propose a
+// new tool, a memory line, or a prompt note. It cannot change the approval
+// logic, cannot create a tool that skips approval, and cannot deploy anything.
+// Every applied proposal goes through the same server-issued approval.
+
+const REVIEW_KINDS = ["add_tool", "memory_append", "prompt_note"];
+const FORBIDDEN_REVIEW_KINDS = ["approval_change", "disable_approval", "deploy", "delete_tool", "code"];
+
+async function lastReviewAt() {
+  const query = new Parse.Query("Review");
+  query.descending("createdAt");
+  const row = await query.first({ useMasterKey: true });
+  return row ? row.createdAt : null;
+}
+
+async function gatherReviewInput() {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const logs = await new Parse.Query("AuditLog").greaterThan("createdAt", since).limit(200).find({ useMasterKey: true });
+  const convs = await new Parse.Query("Conversation").greaterThan("updatedAt", since).limit(100).find({ useMasterKey: true });
+  const registry = await toolRegistry(true);
+  const rows = await new Parse.Query("ToolDef").limit(100).find({ useMasterKey: true });
+
+  const counts = {};
+  const failures = [];
+  logs.forEach(function (l) {
+    const event = String(l.get("event") || "");
+    counts[event] = (counts[event] || 0) + 1;
+    const fields = l.get("fields") || {};
+    if (fields && typeof fields === "object" && fields.error) failures.push(String(fields.error).slice(0, 120));
+  });
+
+  const toolErrors = convs.reduce(function (acc, c) {
+    const turns = c.get("turns") || [];
+    turns.forEach(function (t) {
+      if (String(t.text || "").indexOf("خطأ") === 0) acc.push(String(t.text).slice(0, 120));
+    });
+    return acc;
+  }, []);
+
+  return {
+    logs_seen: logs.length,
+    window_hours: 24,
+    events: counts,
+    conversations: convs.length,
+    failures: failures.slice(0, 10),
+    tool_errors: toolErrors.slice(0, 10),
+    tools: Object.keys(registry).map(function (k) {
+      return { name: k, kind: registry[k].kind, builtin: !!registry[k].builtin };
+    }),
+    disabled_tools: rows
+      .filter(function (r) {
+        return r.get("enabled") === false;
+      })
+      .map(function (r) {
+        return { name: r.get("name"), last_error: String(r.get("lastTestError") || "").slice(0, 120) };
+      }),
+  };
+}
+
+Parse.Cloud.define("reviewRun", async function (req) {
+  const denied = await authError(req);
+  if (denied) fail(denied.status, denied.body.detail);
+
+  const input = await gatherReviewInput();
+  const activity = Object.keys(input.events).reduce(function (sum, k) {
+    return sum + input.events[k];
+  }, 0);
+
+  if (!activity && !input.conversations) {
+    const row = new Parse.Object("Review");
+    row.set("summary", "مفيش جديد");
+    row.set("proposals", []);
+    row.set("status", "empty");
+    row.set("input", input);
+    await row.save(null, { useMasterKey: true });
+    return { status: "empty", summary: "مفيش جديد", proposals: [], debug: { logs: input.logs_seen, convs: input.conversations, since: new Date(Date.now() - 86400000).toISOString() } };
+  }
+
+  const apiKey = await configValue("GEMINI_API_KEY");
+  if (!apiKey) return { status: "no_key", summary: "من غير مفتاح مفيش مراجعة", proposals: [] };
+  const quota = await quotaStatus();
+  if (quota.exhausted) return { status: "quota", summary: "خلصت طلبات النهاردة", proposals: [] };
+
+  const prompt =
+    "دي إحصاءات آخر ٢٤ ساعة لتطبيق مساعد. اقترح تحسينات عملية فقط، ومتكررهاش.\n" +
+    "أرجع JSON فقط بالشكل:\n" +
+    '{"summary":"سطر واحد عربي","proposals":[{"kind":"add_tool|memory_append|prompt_note","title":"...","detail":"...","tool":{"name":"lower_snake","endpoint":"https://...","method":"GET","description":"..."}}]}\n' +
+    "قواعد: ممنوع أي اقتراح يغيّر منطق الموافقة أو يعطّل أداة أو ينشر كود. أقصى ٣ اقتراحات. لو مفيش جديد summary = \"مفيش جديد\" و proposals = [].\n\n" +
+    JSON.stringify(input).slice(0, 6000);
+
+  try {
+    await quotaIncrement();
+    const step = await geminiCall(
+      { system: "أنت بتراجع أداء مساعد وبتقترح تحسينات آمنة. JSON فقط، بدون شرح.", turns: [{ role: "user", text: prompt }] },
+      [],
+      apiKey,
+      await configValue("GEMINI_MODEL")
+    );
+    const text = step.type === "reply" ? step.text : "";
+    const jsonText = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+    let parsed = { summary: "", proposals: [] };
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch (e) {
+      parsed = { summary: text.slice(0, 120) || "مفيش جديد", proposals: [] };
+    }
+    const proposals = (parsed.proposals || [])
+      .filter(function (p) {
+        return p && REVIEW_KINDS.indexOf(String(p.kind)) !== -1;
+      })
+      .slice(0, 3)
+      .map(function (p) {
+        return { kind: String(p.kind), title: String(p.title || "").slice(0, 120), detail: String(p.detail || "").slice(0, 400), tool: p.tool || null };
+      });
+
+    const row = new Parse.Object("Review");
+    row.set("summary", String(parsed.summary || "مفيش جديد").slice(0, 200));
+    row.set("proposals", proposals);
+    row.set("status", proposals.length ? "proposed" : "empty");
+    row.set("input", input);
+    await row.save(null, { useMasterKey: true });
+    await audit("review_run", { proposals: proposals.length });
+    return { status: proposals.length ? "proposed" : "empty", summary: row.get("summary"), proposals: proposals, review_id: row.id };
+  } catch (e) {
+    return { status: "error", summary: "المراجعة فشلت: " + String(e.message || e).slice(0, 120), proposals: [] };
+  }
+});
+
+/** Back4App Cloud Job: runs the daily review on a schedule set in the dashboard. */
+Parse.Cloud.job("dailyReview", async function (request) {
+  const input = await gatherReviewInput();
+  const activity = Object.keys(input.events || {}).reduce(function (sum, k) {
+    return sum + (input.events[k] || 0);
+  }, 0);
+  if (!activity && !input.conversations) {
+    request.message("مفيش جديد");
+    return { status: "empty" };
+  }
+  // Reuse the same code path the app calls.
+  const result = await Parse.Cloud.run("reviewRun", {}, { useMasterKey: true });
+  request.message(result.summary || "");
+  return result;
+});
+
+Parse.Cloud.define("reviewLatest", async function (req) {
+  const denied = await authError(req);
+  if (denied) fail(denied.status, denied.body.detail);
+  const query = new Parse.Query("Review");
+  query.descending("createdAt");
+  const row = await query.first({ useMasterKey: true });
+  if (!row) return { status: "none", summary: "", proposals: [] };
+  return {
+    status: row.get("status"),
+    summary: row.get("summary"),
+    proposals: row.get("proposals") || [],
+    review_id: row.id,
+    at: row.createdAt,
+  };
+});
+
+/**
+ * Applying a proposal is a write: it needs the same one-time approval token.
+ * The hard limits are enforced here, not asked of the model.
+ */
+Parse.Cloud.define("reviewApply", async function (req) {
+  const denied = await authError(req);
+  if (denied) fail(denied.status, denied.body.detail);
+  const p = req.params || {};
+  const reviewId = String(p.review_id || "");
+  const index = Number(p.index);
+  const query = new Parse.Query("Review");
+  const row = await query.get(reviewId, { useMasterKey: true });
+  const proposals = row.get("proposals") || [];
+  const proposal = proposals[index];
+  if (!proposal) fail(404, "الاقتراح غير موجود");
+  if (REVIEW_KINDS.indexOf(String(proposal.kind)) === -1 || FORBIDDEN_REVIEW_KINDS.indexOf(String(proposal.kind)) !== -1) {
+    fail(400, "الاقتراح ده ممنوع: " + proposal.kind);
+  }
+
+  const tool = {
+    name: "review_apply",
+    kind: "write",
+    requires_approval: true,
+    description: "تطبيق اقتراح من المراجعة اليومية: " + proposal.title,
+    parameters: { type: "OBJECT", properties: {}, required: [] },
+  };
+  if (!p.approval_id) {
+    const payload = await createApproval(tool, { review_id: reviewId, index: index, kind: proposal.kind }, "reviewApply", "");
+    payload.proposal = proposal;
+    return payload;
+  }
+  const approval = await consumeApproval(p.approval_id, p.approval_token);
+  await audit("review_applied", { kind: proposal.kind, approval_id: approval.get("approvalId") });
+
+  if (proposal.kind === "memory_append") {
+    await memoryAppend("recent", proposal.detail || proposal.title);
+    return { status: "applied", kind: proposal.kind, detail: "اتضاف للذاكرة" };
+  }
+  if (proposal.kind === "prompt_note") {
+    await memoryAppend("preferences", proposal.detail || proposal.title);
+    return { status: "applied", kind: proposal.kind, detail: "اتضاف للتوجيهات" };
+  }
+  if (proposal.kind === "add_tool") {
+    const t = proposal.tool || {};
+    if (!t.name || !t.endpoint) fail(400, "الاقتراح مش فيه أداة كاملة");
+    // A tool the agent proposes for itself never skips approval.
+    const created = new Parse.Object("ToolDef");
+    created.set("name", String(t.name));
+    created.set("endpoint", String(t.endpoint));
+    created.set("method", String(t.method || "GET").toUpperCase());
+    created.set("description", String(t.description || t.name));
+    created.set("params", t.params || { type: "OBJECT", properties: {}, required: [] });
+    created.set("needsApproval", true);
+    created.set("authRef", null);
+    created.set("enabled", false);
+    created.set("testParams", {});
+    await created.save(null, { useMasterKey: true });
+    const test = await selfTest(created);
+    return { status: "applied", kind: proposal.kind, tool: t.name, enabled: test.ok, test: test.message };
+  }
+  fail(400, "نوع غير مدعوم");
+});
+
 // ---------- tool library management ----------
 
 Parse.Cloud.define("toolAdd", async function (req) {
