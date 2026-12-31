@@ -1,0 +1,21 @@
+name = "madar-media-bridge"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+# KV namespace for approval tokens and the notes/tasks store.
+# Create it once with:  npx wrangler kv namespace create APPROVALS
+# then paste the id below (and run `wrangler kv namespace create NOTES` for the second).
+[[kv_namespaces]]
+binding = "APPROVALS"
+id = "REPLACE_WITH_APPROVALS_KV_ID"
+
+[[kv_namespaces]]
+binding = "NOTES"
+id = "REPLACE_WITH_NOTES_KV_ID"
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"
+
+# Secrets (set with `npx wrangler secret put BRIDGE_TOKEN`, and optionally GEMINI_API_KEY):
+#   BRIDGE_TOKEN   required
+#   GEMINI_API_KEY optional

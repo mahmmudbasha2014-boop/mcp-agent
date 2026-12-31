@@ -79,6 +79,8 @@ jobs:
           path: apk
 
       - name: Boot emulator, install and launch the app
+        env:
+          BRIDGE_EXTRAS: ${{ vars.BRIDGE_URL != '' && format('--es base_url {0} --es bridge_token {1} --es auto_message "{2}"', vars.BRIDGE_URL, secrets.BRIDGE_TOKEN, 'اعرض الملفات') || '' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
@@ -89,29 +91,20 @@ jobs:
             set +e
             adb install -r apk/app-debug.apk
             adb logcat -c
-            adb shell am start -n com.mahmoud.madarmedia/.MainActivity
-            sleep 12
+            adb shell am start -n com.mahmoud.madarmedia/.MainActivity ${BRIDGE_EXTRAS}
+            sleep 14
             adb shell screencap -p /sdcard/shot.png
             adb pull /sdcard/shot.png shot.png
             adb shell input tap 160 368
-            sleep 3
+            sleep 4
             adb shell screencap -p /sdcard/shot2.png
             adb pull /sdcard/shot2.png shot2.png
             adb logcat -d > logcat.txt
-            echo "--- running processes:"
             adb shell ps -A | grep madarmedia
-            if adb shell ps -A | grep -q com.mahmoud.madarmedia; then
-              echo "APP_RUNNING=yes"
-            else
-              echo "APP_NOT_RUNNING"
-              grep -n -A 40 "FATAL EXCEPTION" logcat.txt || tail -80 logcat.txt
-              exit 1
-            fi
-            if grep -q "FATAL EXCEPTION" logcat.txt; then
-              echo "CRASH_IN_LOG"
-              grep -n -A 40 "FATAL EXCEPTION" logcat.txt
-              exit 1
-            fi
+            adb shell ps -A | grep -q com.mahmoud.madarmedia || { echo "APP_NOT_RUNNING"; grep -A 30 "FATAL EXCEPTION" logcat.txt; exit 1; }
+            echo "APP_RUNNING=yes"
+            grep -q "FATAL EXCEPTION" logcat.txt && { echo "CRASH_IN_LOG"; grep -A 30 "FATAL EXCEPTION" logcat.txt; exit 1; }
+            echo "SMOKE_OK"
 
       - name: Upload smoke-test output
         if: always()
