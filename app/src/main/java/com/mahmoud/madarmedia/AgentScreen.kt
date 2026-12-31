@@ -74,7 +74,7 @@ fun AgentScreen(
         if (messages.isEmpty()) {
             Text(
                 text = "اكتب أمر بالعربي، مثل: «اعرض الملفات» أو «أضف مهمة في tasks.md: مراجعة التقرير».\n" +
-                    "المحرك الحالي: " + if (engine == "gemini") "Gemini" else "الراوتر المحلي (من غير مفتاح Gemini)",
+                    "أول رد هيقولك شغال بأنهي محرك.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
