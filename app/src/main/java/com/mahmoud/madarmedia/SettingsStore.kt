@@ -29,10 +29,19 @@ class SettingsStore(context: Context) {
         context.getSharedPreferences("mcp_agent_plain", Context.MODE_PRIVATE)
     }
 
-    fun load(): BridgeSettings = BridgeSettings(
-        baseUrl = prefs.getString(KEY_BASE_URL, "") ?: "",
-        bearerToken = prefs.getString(KEY_TOKEN, "") ?: ""
-    )
+    /**
+     * Stored values win when present; otherwise the build defaults apply, so a
+     * pre-configured build opens straight on the chat screen.
+     */
+    fun load(): BridgeSettings {
+        val defaults = BridgeSettings()
+        val storedBaseUrl = prefs.getString(KEY_BASE_URL, "").orEmpty().trim()
+        val storedToken = prefs.getString(KEY_TOKEN, "").orEmpty().trim()
+        return BridgeSettings(
+            baseUrl = storedBaseUrl.ifBlank { defaults.baseUrl },
+            bearerToken = storedToken.ifBlank { defaults.bearerToken }
+        )
+    }
 
     fun save(baseUrl: String, bearerToken: String) {
         prefs.edit()
