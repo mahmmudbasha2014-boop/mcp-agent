@@ -93,15 +93,25 @@ jobs:
             sleep 12
             adb shell screencap -p /sdcard/shot.png
             adb pull /sdcard/shot.png shot.png
+            adb shell input tap 160 368
+            sleep 3
+            adb shell screencap -p /sdcard/shot2.png
+            adb pull /sdcard/shot2.png shot2.png
             adb logcat -d > logcat.txt
-            PID=$(adb shell pidof com.example.mcpagent | tr -d '\r')
-            echo "APP_PID=[$PID]"
-            if [ -z "$PID" ]; then
+            echo "--- running processes:"
+            adb shell ps -A | grep mcpagent
+            if adb shell ps -A | grep -q com.example.mcpagent; then
+              echo "APP_RUNNING=yes"
+            else
               echo "APP_NOT_RUNNING"
               grep -n -A 40 "FATAL EXCEPTION" logcat.txt || tail -80 logcat.txt
               exit 1
             fi
-            echo "APP_RUNNING_PID=$PID"
+            if grep -q "FATAL EXCEPTION" logcat.txt; then
+              echo "CRASH_IN_LOG"
+              grep -n -A 40 "FATAL EXCEPTION" logcat.txt
+              exit 1
+            fi
 
       - name: Upload smoke-test output
         if: always()
@@ -110,4 +120,5 @@ jobs:
           name: smoke-test-output
           path: |
             shot.png
+            shot2.png
             logcat.txt
