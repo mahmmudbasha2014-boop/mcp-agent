@@ -673,9 +673,12 @@ function systemInstruction(memory) {
 }
 
 async function geminiCall(contents, toolList, apiKey, model) {
+  const turns = (contents.turns || []).map(function (t) {
+    return { role: t.role === "model" ? "model" : "user", parts: [{ text: String(t.text || "") }] };
+  });
   const body = {
     system_instruction: { parts: [{ text: contents.system }] },
-    contents: contents.turns,
+    contents: turns,
     tools: [
       {
         function_declarations: toolList.map(function (t) {
