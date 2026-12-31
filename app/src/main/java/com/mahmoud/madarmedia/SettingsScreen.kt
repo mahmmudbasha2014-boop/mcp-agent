@@ -24,6 +24,7 @@ fun SettingsScreen(
     initialSettings: BridgeSettings,
     statusMessage: String?,
     onSaveAndTest: (String, String) -> Unit,
+    onExportMemory: () -> Unit,
     onBack: () -> Unit
 ) {
     var baseUrl by remember { mutableStateOf(initialSettings.baseUrl) }
@@ -69,6 +70,13 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("حفظ واختبار الاتصال")
+        }
+
+        Button(
+            onClick = onExportMemory,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("نزّل ذاكرة المساعد (JSON)")
         }
 
         TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {

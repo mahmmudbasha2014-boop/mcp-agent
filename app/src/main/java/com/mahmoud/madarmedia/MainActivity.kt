@@ -2,7 +2,9 @@ package com.mahmoud.madarmedia
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +15,14 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
+    private var activeViewModel: AgentViewModel? = null
+
+    override fun onStop() {
+        super.onStop()
+        // Session end: the bridge turns this conversation into memory lines.
+        activeViewModel?.endSession()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +58,22 @@ class MainActivity : ComponentActivity() {
                 }
                 var viewModel by remember { mutableStateOf(AgentViewModel(repository)) }
 
+                LaunchedEffect(viewModel) { activeViewModel = viewModel }
+
+                var pendingExport by remember { mutableStateOf<String?>(null) }
+                val exportLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("application/json")
+                ) { uri ->
+                    val json = pendingExport
+                    if (uri != null && json != null) {
+                        runCatching {
+                            contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
+                        }.onSuccess { statusMessage = "اتنزلت ذاكرة المساعد." }
+                            .onFailure { statusMessage = "فشل الحفظ: ${it.message}" }
+                    }
+                    pendingExport = null
+                }
+
                 if (autoMessage != null) {
                     LaunchedEffect(autoMessage) {
                         viewModel.sendCommand(autoMessage)
@@ -77,6 +103,15 @@ class MainActivity : ComponentActivity() {
                                         statusMessage = "فشل الاتصال: ${err.message}"
                                     }
                             }
+                        },
+                        onExportMemory = {
+                            viewModel.exportMemory(
+                                onReady = { json ->
+                                    pendingExport = json
+                                    exportLauncher.launch("madar-memory.json")
+                                },
+                                onError = { statusMessage = "فشل التصدير: $it" }
+                            )
                         },
                         onBack = { showSettings = false }
                     )

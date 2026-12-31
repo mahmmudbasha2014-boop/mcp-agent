@@ -26,6 +26,7 @@ data class BridgeHealth(
 
 sealed class ChatOutcome {
     data class Reply(val text: String, val engine: String) : ChatOutcome()
+    data class Continue(val text: String) : ChatOutcome()
     data class Executed(val toolName: String, val result: String, val reply: String, val engine: String) : ChatOutcome()
     data class ApprovalRequired(
         val approvalId: String,
@@ -56,6 +57,10 @@ class AgentRepository(
         .build()
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+
+    /** Server-side conversation id; the loop state lives on the bridge, not here. */
+    var conversationId: String = ""
+        private set
 
     private fun post(function: String, body: JSONObject): Request {
         val url = baseUrl.trim().trimEnd('/') + "/" + function
@@ -127,9 +132,40 @@ class AgentRepository(
 
     suspend fun chat(message: String): Result<ChatOutcome> = withContext(Dispatchers.IO) {
         runCatching {
-            val (code, body) = execute(post("chat", JSONObject().put("message", message)))
+            val payload = JSONObject().put("message", message)
+            if (conversationId.isNotBlank()) payload.put("conversation_id", conversationId)
+            val (code, body) = execute(post("chat", payload))
             if (code !in 200..299) error(errorMessage(code, body))
             parseOutcome(unwrap(body))
+        }
+    }
+
+    /** Asks the bridge to continue the same turn after a tool result. */
+    suspend fun chatContinue(): Result<ChatOutcome> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (conversationId.isBlank()) error("مفيش محادثة جارية")
+            val payload = JSONObject().put("continue", true).put("conversation_id", conversationId)
+            val (code, body) = execute(post("chat", payload))
+            if (code !in 200..299) error(errorMessage(code, body))
+            parseOutcome(unwrap(body))
+        }
+    }
+
+    /** Session end: the bridge turns the session into memory lines. */
+    suspend fun endSession() = withContext(Dispatchers.IO) {
+        runCatching {
+            if (conversationId.isNotBlank()) {
+                execute(post("chatEnd", JSONObject().put("conversation_id", conversationId)))
+            }
+        }
+    }
+
+    /** The user's memory as JSON text (for the export button). */
+    suspend fun exportMemory(): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (code, body) = execute(post("memoryExport", JSONObject()))
+            if (code !in 200..299) error(errorMessage(code, body))
+            unwrap(body).toString(2)
         }
     }
 
@@ -152,7 +188,11 @@ class AgentRepository(
     }
 
     private fun parseOutcome(json: JSONObject): ChatOutcome {
+        val conv = json.optString("conversation_id")
+        if (conv.isNotBlank()) conversationId = conv
         return when (json.optString("status")) {
+            "continue" -> ChatOutcome.Continue(json.optString("reply", "بكمل…"))
+            "quota" -> ChatOutcome.Reply(json.optString("reply", "خلصت طلبات النهاردة."), "quota")
             "approval_required" -> {
                 val approval = json.optJSONObject("approval") ?: JSONObject()
                 ChatOutcome.ApprovalRequired(

@@ -105,8 +105,41 @@ class AgentViewModel(private val repository: AgentRepository) {
         }
     }
 
+    /** The bridge returns "continue" when it hit its per-request model-call cap. */
+    private fun continueLoop(depth: Int) {
+        if (depth >= 4) {
+            _uiState.update { it.copy(busy = false) }
+            addMessage(MessageRole.SYSTEM, "وقفت: وصلت لحد الخطوات المسموح في الطلب الواحد.")
+            return
+        }
+        scope.launch {
+            repository.chatContinue()
+                .onSuccess { handleOutcome(it) }
+                .onFailure { error ->
+                    _uiState.update { it.copy(busy = false) }
+                    addMessage(MessageRole.SYSTEM, "فشل الإكمال: ${error.message ?: "خطأ غير معروف"}")
+                }
+        }
+    }
+
+    fun exportMemory(onReady: (String) -> Unit, onError: (String) -> Unit) {
+        scope.launch {
+            repository.exportMemory()
+                .onSuccess { onReady(it) }
+                .onFailure { onError(it.message ?: "خطأ غير معروف") }
+        }
+    }
+
+    fun endSession() {
+        scope.launch { repository.endSession() }
+    }
+
     private fun handleOutcome(outcome: ChatOutcome) {
         when (outcome) {
+            is ChatOutcome.Continue -> {
+                _uiState.update { it.copy(busy = true) }
+                continueLoop(0)
+            }
             is ChatOutcome.Reply -> {
                 _uiState.update { it.copy(busy = false, engine = outcome.engine) }
                 addMessage(MessageRole.AGENT, outcome.text)
