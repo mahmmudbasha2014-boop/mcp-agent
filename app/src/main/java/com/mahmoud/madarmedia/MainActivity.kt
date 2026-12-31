@@ -1,4 +1,4 @@
-package com.example.mcpagent
+package com.mahmoud.madarmedia
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("MCP Agent", style = MaterialTheme.typography.titleLarge)
+                                Text("Madar Media", style = MaterialTheme.typography.titleLarge)
                                 TextButton(onClick = {
                                     statusMessage = null
                                     showSettings = true

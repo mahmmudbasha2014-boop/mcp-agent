@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "McpAgent"
+rootProject.name = "MadarMedia"
 include(":app")

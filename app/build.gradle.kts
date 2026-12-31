@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.mcpagent"
+    namespace = "com.mahmoud.madarmedia"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.mcpagent"
+        applicationId = "com.mahmoud.madarmedia"
         minSdk = 24
         targetSdk = 35
         versionCode = 1

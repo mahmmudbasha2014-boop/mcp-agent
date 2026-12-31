@@ -1,4 +1,4 @@
-package com.example.mcpagent
+package com.mahmoud.madarmedia
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

@@ -1,4 +1,4 @@
-package com.example.mcpagent
+package com.mahmoud.madarmedia
 
 /** Connection settings for the MCP server the app talks to. */
 data class BridgeSettings(

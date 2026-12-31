@@ -45,8 +45,8 @@ jobs:
       - name: Publish release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: MCP Agent 1.0.${{ github.run_number }}
+          tag_name: madar-media-v1.0.${{ github.run_number }}
+          name: Madar Media 1.0.${{ github.run_number }}
           body: |
             MCP Agent - debug build.
             Client for MCP servers: set the base URL and bearer token in Settings,
@@ -89,7 +89,7 @@ jobs:
             set +e
             adb install -r apk/app-debug.apk
             adb logcat -c
-            adb shell am start -n com.example.mcpagent/.MainActivity
+            adb shell am start -n com.mahmoud.madarmedia/.MainActivity
             sleep 12
             adb shell screencap -p /sdcard/shot.png
             adb pull /sdcard/shot.png shot.png
@@ -99,8 +99,8 @@ jobs:
             adb pull /sdcard/shot2.png shot2.png
             adb logcat -d > logcat.txt
             echo "--- running processes:"
-            adb shell ps -A | grep mcpagent
-            if adb shell ps -A | grep -q com.example.mcpagent; then
+            adb shell ps -A | grep madarmedia
+            if adb shell ps -A | grep -q com.mahmoud.madarmedia; then
               echo "APP_RUNNING=yes"
             else
               echo "APP_NOT_RUNNING"
