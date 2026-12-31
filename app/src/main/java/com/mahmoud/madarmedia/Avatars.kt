@@ -75,13 +75,55 @@ private fun DrawScope.drawFace(avatar: MadarAvatar) {
     val h = size.height
     val ink = Color(0xFF161A28)
 
-    // backdrop
-    drawCircle(color = avatar.ring.copy(alpha = 0.16f), radius = w * 0.5f, center = Offset(w / 2, h / 2))
+    // backdrop: soft vignette so the face reads as an object, not a sticker
+    drawCircle(
+        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+            colors = listOf(avatar.ring.copy(alpha = 0.35f), Color(0x00000000)),
+            center = Offset(w * 0.38f, h * 0.30f),
+            radius = w * 0.85f
+        ),
+        radius = w * 0.5f,
+        center = Offset(w / 2, h / 2)
+    )
 
-    // head
     val headR = w * 0.34f
     val headC = Offset(w * 0.5f, h * 0.46f)
-    drawCircle(color = avatar.skin, radius = headR, center = headC)
+
+    // contact shadow under the chin (depth cue)
+    drawOval(
+        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+            colors = listOf(Color(0x66000000), Color(0x00000000)),
+            center = Offset(headC.x, headC.y + headR * 0.95f),
+            radius = headR * 1.1f
+        ),
+        topLeft = Offset(headC.x - headR * 0.95f, headC.y + headR * 0.55f),
+        size = Size(headR * 1.9f, headR * 0.85f)
+    )
+
+    // head: lit from the upper left, shaded to the lower right
+    drawCircle(
+        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+            colors = listOf(
+                lighten(avatar.skin, 0.22f),
+                avatar.skin,
+                darken(avatar.skin, 0.30f)
+            ),
+            center = Offset(headC.x - headR * 0.45f, headC.y - headR * 0.50f),
+            radius = headR * 2.0f
+        ),
+        radius = headR,
+        center = headC
+    )
+    // rim light on the opposite edge
+    drawArc(
+        color = Color(0x55FFFFFF),
+        startAngle = 20f,
+        sweepAngle = 70f,
+        useCenter = false,
+        topLeft = Offset(headC.x - headR, headC.y - headR),
+        size = Size(headR * 2f, headR * 2f),
+        style = Stroke(width = w * 0.03f)
+    )
 
     // hair
     val hairPath = Path().apply {
@@ -96,7 +138,14 @@ private fun DrawScope.drawFace(avatar: MadarAvatar) {
             sweepAngleDegrees = 160f
         )
     }
-    drawPath(hairPath, color = avatar.hair)
+    drawPath(
+        hairPath,
+        brush = androidx.compose.ui.graphics.Brush.linearGradient(
+            colors = listOf(lighten(avatar.hair, 0.18f), avatar.hair, darken(avatar.hair, 0.25f)),
+            start = Offset(headC.x - headR, headC.y - headR),
+            end = Offset(headC.x + headR, headC.y)
+        )
+    )
 
     // eyes
     val eyeY = headC.y - headR * 0.10f
@@ -173,6 +222,24 @@ private fun DrawScope.drawFace(avatar: MadarAvatar) {
         }
     }
 
+    // cheek highlight + nose: the two small cues that make it read as 3D
+    drawOval(
+        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+            colors = listOf(Color(0x88FFFFFF), Color(0x00FFFFFF)),
+            center = Offset(headC.x - headR * 0.52f, headC.y + headR * 0.18f),
+            radius = headR * 0.34f
+        ),
+        topLeft = Offset(headC.x - headR * 0.78f, headC.y - headR * 0.02f),
+        size = Size(headR * 0.55f, headR * 0.42f)
+    )
+    drawOval(
+        brush = androidx.compose.ui.graphics.Brush.linearGradient(
+            colors = listOf(darken(avatar.skin, 0.12f), lighten(avatar.skin, 0.10f))
+        ),
+        topLeft = Offset(headC.x - headR * 0.07f, headC.y + headR * 0.02f),
+        size = Size(headR * 0.16f, headR * 0.30f)
+    )
+
     // accessory
     when (avatar.accessory) {
         Accessory.GLASSES -> {
@@ -202,3 +269,18 @@ private fun DrawScope.drawFace(avatar: MadarAvatar) {
         Accessory.NONE -> Unit
     }
 }
+
+
+private fun lighten(color: Color, amount: Float): Color = Color(
+    red = (color.red + (1f - color.red) * amount).coerceIn(0f, 1f),
+    green = (color.green + (1f - color.green) * amount).coerceIn(0f, 1f),
+    blue = (color.blue + (1f - color.blue) * amount).coerceIn(0f, 1f),
+    alpha = color.alpha
+)
+
+private fun darken(color: Color, amount: Float): Color = Color(
+    red = (color.red * (1f - amount)).coerceIn(0f, 1f),
+    green = (color.green * (1f - amount)).coerceIn(0f, 1f),
+    blue = (color.blue * (1f - amount)).coerceIn(0f, 1f),
+    alpha = color.alpha
+)
