@@ -104,7 +104,7 @@ jobs:
             adb install -r apk/app-debug.apk
             adb logcat -c
             adb shell am start -n com.mahmoud.madarmedia/.MainActivity ${BRIDGE_EXTRAS}
-            sleep 22
+            sleep 30
             adb shell screencap -p /sdcard/shot.png
             adb pull /sdcard/shot.png shot.png
             adb shell input tap 160 368
@@ -114,7 +114,7 @@ jobs:
             adb shell uiautomator dump /sdcard/ui.xml
             adb pull /sdcard/ui.xml ui.xml
             grep -q "فشل الإرسال" ui.xml && { echo "SEND_FAILED"; tail -3 logcat.txt; head -c 1200 ui.xml; exit 1; } || echo "NO_SEND_ERROR"
-            grep -qE "tasks.md|موافقة" ui.xml || { echo "NO_REPLY_TEXT"; tail -3 logcat.txt; head -c 1200 ui.xml; exit 1; }
+            grep -qE "محتاجة موافقتك|tasks.md" ui.xml || { echo "NO_REPLY_TEXT"; tail -3 logcat.txt; head -c 1200 ui.xml; exit 1; }
             echo "REPLY_OK"
             B=$(grep -oE 'text="موافقة"[^>]*bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' ui.xml | head -1)
             echo "APPROVE_NODE=$B"
