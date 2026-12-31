@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -25,6 +26,8 @@ fun SettingsScreen(
     statusMessage: String?,
     onSaveAndTest: (String, String) -> Unit,
     onExportMemory: () -> Unit,
+    avatarId: String,
+    onPickAvatar: (String) -> Unit,
     onBack: () -> Unit
 ) {
     var baseUrl by remember { mutableStateOf(initialSettings.baseUrl) }
@@ -38,6 +41,21 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("إعدادات الاتصال", style = MaterialTheme.typography.titleLarge)
+
+        Text("شكل المساعد", style = MaterialTheme.typography.titleMedium)
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(MadarAvatars) { avatar ->
+                AvatarBadge(
+                    avatar = avatar,
+                    size = 48.dp,
+                    selected = avatar.id == avatarId,
+                    onClick = { onPickAvatar(avatar.id) }
+                )
+            }
+        }
 
         OutlinedTextField(
             value = baseUrl,

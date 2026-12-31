@@ -50,9 +50,16 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    fun loadAvatar(): String = prefs.getString(KEY_AVATAR, "").orEmpty().ifBlank { MadarAvatars[0].id }
+
+    fun saveAvatar(id: String) {
+        prefs.edit().putString(KEY_AVATAR, id).apply()
+    }
+
     companion object {
         private const val TAG = "SettingsStore"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_TOKEN = "bearer_token"
+        private const val KEY_AVATAR = "avatar_id"
     }
 }

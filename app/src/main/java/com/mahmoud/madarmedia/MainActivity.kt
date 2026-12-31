@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,11 +43,12 @@ class MainActivity : ComponentActivity() {
         var currentSettings = settingsStore.load()
 
         setContent {
-            MaterialTheme {
+            MadarTheme {
                 var showSettings by remember {
                     mutableStateOf(currentSettings.baseUrl.isBlank() || currentSettings.bearerToken.isBlank())
                 }
                 var statusMessage by remember { mutableStateOf<String?>(null) }
+                var avatarId by remember { mutableStateOf(settingsStore.loadAvatar()) }
 
                 var repository by remember {
                     mutableStateOf(
@@ -104,6 +106,11 @@ class MainActivity : ComponentActivity() {
                                     }
                             }
                         },
+                        avatarId = avatarId,
+                        onPickAvatar = { picked ->
+                            avatarId = picked
+                            settingsStore.saveAvatar(picked)
+                        },
                         onExportMemory = {
                             viewModel.exportMemory(
                                 onReady = { json ->
@@ -126,7 +133,10 @@ class MainActivity : ComponentActivity() {
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Madar Media", style = MaterialTheme.typography.titleLarge)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    AvatarBadge(avatar = avatarById(avatarId), size = 34.dp)
+                                    Text("Madar Media", style = MaterialTheme.typography.titleLarge)
+                                }
                                 TextButton(onClick = {
                                     statusMessage = null
                                     showSettings = true
@@ -143,6 +153,7 @@ class MainActivity : ComponentActivity() {
                                 pendingApproval = uiState.pendingApproval,
                                 busy = uiState.busy,
                                 engine = uiState.engine,
+                                avatar = avatarById(avatarId),
                                 onSendCommand = viewModel::sendCommand,
                                 onApproveTool = viewModel::approveTool,
                                 onDenyTool = viewModel::denyTool

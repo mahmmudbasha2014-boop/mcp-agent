@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -38,6 +39,7 @@ fun AgentScreen(
     pendingApproval: PendingApproval?,
     busy: Boolean,
     engine: String,
+    avatar: MadarAvatar = MadarAvatars[0],
     onSendCommand: (String) -> Unit,
     onApproveTool: () -> Unit,
     onDenyTool: () -> Unit
@@ -90,7 +92,7 @@ fun AgentScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(messages) { message ->
-                MessageRow(message)
+                MessageRow(message, avatar)
             }
         }
 
@@ -168,7 +170,7 @@ fun AgentScreen(
 }
 
 @Composable
-private fun MessageRow(message: ChatMessage) {
+private fun MessageRow(message: ChatMessage, avatar: MadarAvatar) {
     val background = when (message.role) {
         MessageRole.USER -> MaterialTheme.colorScheme.primaryContainer
         MessageRole.AGENT -> MaterialTheme.colorScheme.secondaryContainer
@@ -179,14 +181,17 @@ private fun MessageRow(message: ChatMessage) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.role == MessageRole.USER) Arrangement.End else Arrangement.Start
     ) {
+        if (message.role == MessageRole.AGENT) {
+            AvatarBadge(avatar = avatar, size = 28.dp)
+        }
         Surface(
             color = background,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.widthIn(max = 320.dp)
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.widthIn(max = 300.dp)
         ) {
             Text(
                 text = message.text,
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.padding(12.dp),
                 style = MaterialTheme.typography.bodyMedium
             )
         }
