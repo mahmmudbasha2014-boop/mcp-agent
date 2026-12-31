@@ -1,34 +1,46 @@
-# Madar Media (Android)
+# Madar Media
 
-عميل MCP بسيط لأندرويد: بيتصل بخادم MCP عبر HTTP، بيحمّل قائمة الأدوات،
-وبينفّذ الأداة بعد موافقتك الصريحة.
+وكيل أندرويد بيكلم جسر وسيط، والجسر بينفّذ أدوات على مساحة عمل صغيرة — بموافقة صريحة من المستخدم قبل أي تعديل.
 
-## الشاشات
+## الأجزاء
 
-- **الإعدادات**: عنوان الخادم (Base URL) + Bearer Token، وزرار «حفظ واختبار الاتصال»
-  بيتأكد إن الخادم رد وقائمة الأدوات وصلت.
-- **الأوامر**: قائمة الأدوات، شات بالأوامر، وكارت موافقة قبل أي تنفيذ فيه زرّي
-  «موافقة» و«رفض».
+| الطبقة | المكان | الدور |
+|---|---|---|
+| التطبيق | `app/` (Kotlin + Compose) | شاشة إعدادات (عنوان الجسر + رمز الاتصال)، شاشة محادثة، كارت موافقة بزرّي موافقة/رفض |
+| الجسر (المنشور) | `back4app/cloud.js` | Back4App Cloud Functions: `health` · `tools` · `callTool` · `chat` · `approve` · `deny` |
+| الجسر (مرجع) | `server/` (FastAPI) | نفس الـAPI والتصميم بالـPython — للتشغيل على أي سيرفر |
+| سيرفر MCP | `server/custom_tools.py` | نفس الأدوات كسيرفر MCP حقيقي على stdio (`pip install -r server/requirements-mcp.txt`) |
+| احتياطي | `worker/` (Cloudflare Worker) | نفس الـAPI على Workers + KV، لو الاستضافة اتغيرت |
 
-## طريقة الاستخدام
+## الاستضافة الحالية (مجانية)
 
-1. اكتب عنوان الخادم. لو العنوان من غير مسار، التطبيق بيضيف `/mcp` تلقائيًا.
-2. اكتب التوكن لو الخادم محتاج `Authorization: Bearer`.
-3. اضغط «حفظ واختبار الاتصال».
-4. في شاشة الأوامر اكتب اسم الأداة وبعدها الوسائط JSON، مثال:
-   `search {"query":"weather"}` — أو اكتب الأمر عادي لو الخادم عنده أداة واحدة بس.
-5. راجع الوسائط في كارت الموافقة، وبعدها «موافقة» أو «رفض».
+Back4App Cloud Functions على `https://parseapi.back4app.com/functions/<name>`:
+
+- **مفيش Web Hosting** (مدفوع) — كله Cloud Functions.
+- **الإعداد** في كلاس `Setting` في الـdatabase: `BRIDGE_TOKEN` (مطلوب) و`GEMINI_API_KEY` (اختياري) و`GEMINI_MODEL`.
+- **الملاحظات** في كلاس `Note`، و**الموافقات** في كلاس `Approval` (`used` + `expiresAt`) — الاتنين في الـdatabase عشان إعادة تشغيل الـCloud Code متضيّعش حاجة.
+
+## تصميم الموافقة (أهم جزء)
+
+1. العميل بيبعت الأمر على `/chat`.
+2. لو الأداة **قراءة** (`read_note` · `list_notes`) بتنفّذ فورًا.
+3. لو الأداة **كتابة** (`append_task`)، الخادم بيعمل طلب موافقة، بيخزّن الأداة والوسائط عنده، وبيرجّع `approval_id` + **توكن عشوائي بيتصرف مرة واحدة** (صلاحية ٥ دقايق).
+4. التنفيذ بيحصل بس لما العميل يبعت نفس التوكن على `/approve`. مفيش أي مسار بياخد «موافقة» من العميل.
+5. إعادة استخدام التوكن بترجع خطأ، والتوكن المنتهي بيترفض.
+
+## التطبيق
+
+- `applicationId` = `com.mahmoud.madarmedia` · الاسم الظاهر **Madar Media**.
+- الإعدادات: عنوان الجسر (افتراضي `https://parseapi.back4app.com/functions`) + رمز الاتصال (Bearer).
+- مفاتيح Parse (`X-Parse-Application-Id` · `X-Parse-REST-API-Key`) في `ParseKeys` — دي مفاتيح عميل عمومية، مش أسرار.
+- التوكن بيتخزن في EncryptedSharedPreferences، ولو الجهاز مش داعم بيرجع لتخزين خاص غير مشفّر بدل ما يقع.
 
 ## البناء
 
 - محليًا: `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`
-- GitHub Actions: تشغيل workflow «Build Android APK» بينتج artifact اسمه
-  `mcp-agent-debug-apk` وينشر release فيه الـAPK.
+- GitHub Actions: workflow «Build Android APK» بينتج artifact وينشر release باسم `madar-media-vX.Y.Z`، وبيشغّل محاكي API 33 يثبّت ويشغّل التطبيق ويصوّر الشاشة.
+  - لو `vars.BRIDGE_URL` و`secrets.BRIDGE_TOKEN` متظبطين، المحاكي بيفتح التطبيق على المحادثة ويبعت «اعرض الملفات» تلقائيًا — فاللقطة بتورّي رد حقيقي من الجسر.
 
-## تفاصيل تقنية
+## تحديث الـCloud Code
 
-- Kotlin + Jetpack Compose (Material 3)، minSdk 24، targetSdk 35.
-- نقل MCP: JSON-RPC 2.0 عبر HTTP، يدعم ردود JSON و`text/event-stream`،
-  وبيحتفظ بـ`Mcp-Session-Id` بعد `initialize`.
-- التوكن بيتخزن في EncryptedSharedPreferences، ولو الجهاز مش مدعوم بيرجع
-  لتخزين خاص غير مشفّر بدل ما التطبيق يقع.
+`back4app/cloud.js` هو المصدر. بعد أي تعديل: الصقه في محرر Cloud Code على Back4App → Deploy (أو ارفعه بـ`b4a` CLI).
