@@ -122,6 +122,17 @@ jobs:
             sleep 4
             adb shell screencap -p /sdcard/shot4.png
             adb pull /sdcard/shot4.png shot4.png
+            # pick the fourth avatar (row 2, first) then restart the app
+            adb shell input tap 44 224
+            sleep 3
+            adb shell screencap -p /sdcard/shot5.png
+            adb pull /sdcard/shot5.png shot5.png
+            adb shell am force-stop com.mahmoud.madarmedia
+            sleep 2
+            adb shell am start -n com.mahmoud.madarmedia/.MainActivity
+            sleep 9
+            adb shell screencap -p /sdcard/shot6.png
+            adb pull /sdcard/shot6.png shot6.png
             adb logcat -d > logcat.txt
             adb shell ps -A | grep madarmedia
             adb shell ps -A | grep -q com.mahmoud.madarmedia || { echo "APP_NOT_RUNNING"; grep -A 30 "FATAL EXCEPTION" logcat.txt; exit 1; }
@@ -140,5 +151,7 @@ jobs:
             shot2.png
             shot3.png
             shot4.png
+            shot5.png
+            shot6.png
             ui.xml
             logcat.txt
