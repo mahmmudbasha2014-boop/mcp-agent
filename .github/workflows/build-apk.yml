@@ -2,6 +2,11 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      embed_token:
+        description: "Build a private APK with the bridge token embedded (not published as a release)"
+        type: boolean
+        default: false
   push:
     branches: [ "main" ]
     paths:
@@ -35,7 +40,7 @@ jobs:
 
       - name: Assemble Debug APK
         env:
-          BRIDGE_TOKEN: ${{ secrets.BRIDGE_TOKEN }}
+          BRIDGE_TOKEN: ${{ inputs.embed_token && secrets.BRIDGE_TOKEN || '' }}
         run: ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Upload APK artifact
@@ -45,6 +50,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish release with APK
+        if: ${{ !inputs.embed_token }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: madar-media-v1.0.${{ github.run_number }}
