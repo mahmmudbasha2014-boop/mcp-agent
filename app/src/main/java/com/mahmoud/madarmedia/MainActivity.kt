@@ -50,8 +50,8 @@ class MainActivity : ComponentActivity() {
 
                 if (autoMessage != null) {
                     LaunchedEffect(autoMessage) {
-                        viewModel.refreshTools()
                         viewModel.sendCommand(autoMessage)
+                        viewModel.refreshTools()
                     }
                 }
 
