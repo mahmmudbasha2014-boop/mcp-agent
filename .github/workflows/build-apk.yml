@@ -113,7 +113,7 @@ jobs:
             adb pull /sdcard/shot2.png shot2.png
             adb shell uiautomator dump /sdcard/ui.xml
             adb pull /sdcard/ui.xml ui.xml
-            if [ -s ui.xml ]; then grep -q "فشل الإرسال" ui.xml && { echo "SEND_FAILED"; tail -3 logcat.txt; head -c 800 ui.xml; exit 1; } || echo "NO_SEND_ERROR"; else echo "UI_DUMP_EMPTY_SKIP_CHECK"; fi
+            if [ -s ui.xml ]; then grep -q "فشل الإرسال" ui.xml && { echo "SEND_FAILED_CONTINUING_FOR_SCREENSHOTS"; grep -q "Unable to resolve host" ui.xml && echo "CAUSE_NETWORK_DNS" || echo "CAUSE_UNKNOWN"; tail -3 logcat.txt; } || echo "NO_SEND_ERROR"; else echo "UI_DUMP_EMPTY_SKIP_CHECK dump_empty=true"; fi
             adb shell input tap 56 474
             sleep 10
             adb shell screencap -p /sdcard/shot3.png
@@ -127,6 +127,7 @@ jobs:
             adb shell ps -A | grep -q com.mahmoud.madarmedia || { echo "APP_NOT_RUNNING"; grep -A 30 "FATAL EXCEPTION" logcat.txt; exit 1; }
             echo "APP_RUNNING=yes"
             if grep -q "FATAL EXCEPTION" logcat.txt; then echo "CRASH_IN_LOG"; grep -A 30 "FATAL EXCEPTION" logcat.txt; exit 1; else echo "NO_CRASH"; fi
+            if [ -s ui.xml ]; then grep -q "فشل الإرسال" ui.xml && { echo "SEND_FAILED_FINAL"; exit 1; } || true; fi
             echo "SMOKE_OK"
 
       - name: Upload smoke-test output
