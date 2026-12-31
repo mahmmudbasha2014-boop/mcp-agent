@@ -43,17 +43,26 @@ fun SettingsScreen(
         Text("إعدادات الاتصال", style = MaterialTheme.typography.titleLarge)
 
         Text("شكل المساعد", style = MaterialTheme.typography.titleMedium)
-        androidx.compose.foundation.lazy.LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(MadarAvatars) { avatar ->
-                AvatarBadge(
-                    avatar = avatar,
-                    size = 48.dp,
-                    selected = avatar.id == avatarId,
-                    onClick = { onPickAvatar(avatar.id) }
-                )
+        // Two rows of three so all six stay inside the screen on a 320dp phone.
+        MadarAvatars.chunked(3).forEach { row ->
+            androidx.compose.foundation.layout.Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                row.forEach { avatar ->
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        AvatarBadge(
+                            avatar = avatar,
+                            size = 56.dp,
+                            selected = avatar.id == avatarId,
+                            onClick = { onPickAvatar(avatar.id) }
+                        )
+                        Text(avatar.name, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
 
