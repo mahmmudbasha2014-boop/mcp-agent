@@ -160,6 +160,16 @@ class AgentRepository(
         }
     }
 
+    /** The last daily review line, shown once when the app opens. */
+    suspend fun reviewLatest(): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (code, body) = execute(post("reviewLatest", JSONObject()))
+            if (code !in 200..299) error(errorMessage(code, body))
+            val json = unwrap(body)
+            if (json.optString("status") == "none") "" else json.optString("summary")
+        }
+    }
+
     /** The user's memory as JSON text (for the export button). */
     suspend fun exportMemory(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {

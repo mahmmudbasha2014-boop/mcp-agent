@@ -55,6 +55,12 @@ class AgentViewModel(private val repository: AgentRepository) {
                 .onSuccess { tools ->
                     _uiState.update { it.copy(tools = tools, busy = false, connected = true) }
                     addMessage(MessageRole.SYSTEM, "متصل. ${tools.size} أدوات متاحة.")
+                    // One line from the daily review, only when it has something to say.
+                    repository.reviewLatest().onSuccess { summary ->
+                        if (summary.isNotBlank() && summary != "مفيش جديد") {
+                            addMessage(MessageRole.SYSTEM, "آخر مراجعة: $summary")
+                        }
+                    }
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(busy = false, connected = false) }
