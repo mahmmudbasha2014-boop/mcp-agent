@@ -1,0 +1,159 @@
+package com.example.mcpagent
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun AgentScreen(
+    messages: List<ChatMessage>,
+    tools: List<McpTool>,
+    pendingApproval: PendingApproval?,
+    onSendCommand: (String) -> Unit,
+    onApproveTool: () -> Unit,
+    onDenyTool: () -> Unit
+) {
+    var input by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+
+        if (tools.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(tools) { tool ->
+                    AssistChip(
+                        onClick = { input = "${tool.name} " },
+                        label = { Text(tool.name) }
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(messages) { message ->
+                MessageRow(message)
+            }
+        }
+
+        if (pendingApproval != null) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "موافقة مطلوبة: ${pendingApproval.toolName}",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        pendingApproval.argumentsJson,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onApproveTool) { Text("موافقة") }
+                        OutlinedButton(onClick = onDenyTool) { Text("رفض") }
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("اكتب أمر أو اسم أداة + JSON") },
+                maxLines = 4
+            )
+            Button(
+                onClick = {
+                    if (input.isNotBlank()) {
+                        onSendCommand(input)
+                        input = ""
+                    }
+                }
+            ) {
+                Text("إرسال")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageRow(message: ChatMessage) {
+    val background = when (message.role) {
+        MessageRole.USER -> MaterialTheme.colorScheme.primaryContainer
+        MessageRole.AGENT -> MaterialTheme.colorScheme.secondaryContainer
+        MessageRole.SYSTEM -> MaterialTheme.colorScheme.surfaceVariant
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.role == MessageRole.USER) Arrangement.End else Arrangement.Start
+    ) {
+        Surface(
+            color = background,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.widthIn(max = 320.dp)
+        ) {
+            Text(
+                text = message.text,
+                modifier = Modifier.padding(10.dp),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+}

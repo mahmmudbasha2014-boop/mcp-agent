@@ -1,0 +1,76 @@
+package com.example.mcpagent
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun SettingsScreen(
+    initialSettings: BridgeSettings,
+    statusMessage: String?,
+    onSaveAndTest: (String, String) -> Unit,
+    onBack: () -> Unit
+) {
+    var baseUrl by remember { mutableStateOf(initialSettings.baseUrl) }
+    var token by remember { mutableStateOf(initialSettings.bearerToken) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("إعدادات الاتصال", style = MaterialTheme.typography.titleLarge)
+
+        OutlinedTextField(
+            value = baseUrl,
+            onValueChange = { baseUrl = it },
+            label = { Text("عنوان الخادم (Base URL)") },
+            placeholder = { Text("https://example.com") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        OutlinedTextField(
+            value = token,
+            onValueChange = { token = it },
+            label = { Text("Bearer Token") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Text(
+            "سيب التوكن فاضي لو الخادم مش محتاج مصادقة.",
+            style = MaterialTheme.typography.bodySmall
+        )
+
+        if (statusMessage != null) {
+            Text(statusMessage, style = MaterialTheme.typography.bodyMedium)
+        }
+
+        Button(
+            onClick = { onSaveAndTest(baseUrl, token) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("حفظ واختبار الاتصال")
+        }
+
+        TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            Text("رجوع")
+        }
+    }
+}
