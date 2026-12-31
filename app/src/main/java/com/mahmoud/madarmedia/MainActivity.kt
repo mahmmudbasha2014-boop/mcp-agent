@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    AvatarBadge(avatar = avatarById(avatarId), size = 44.dp)
+                                    AvatarBadge(avatar = avatarById(avatarId), size = 56.dp)
                                     Text("Madar Media", style = MaterialTheme.typography.titleLarge)
                                 }
                                 TextButton(onClick = {
