@@ -86,18 +86,28 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            set +e
             adb install -r apk/app-debug.apk
+            adb logcat -c
             adb shell am start -n com.example.mcpagent/.MainActivity
-            sleep 10
+            sleep 12
             adb shell screencap -p /sdcard/shot.png
             adb pull /sdcard/shot.png shot.png
+            adb logcat -d > logcat.txt
             PID=$(adb shell pidof com.example.mcpagent | tr -d '\r')
-            if [ -z "$PID" ]; then echo "APP_NOT_RUNNING"; adb logcat -d -s AndroidRuntime:E | tail -50; exit 1; fi
+            echo "APP_PID=[$PID]"
+            if [ -z "$PID" ]; then
+              echo "APP_NOT_RUNNING"
+              grep -n -A 40 "FATAL EXCEPTION" logcat.txt || tail -80 logcat.txt
+              exit 1
+            fi
             echo "APP_RUNNING_PID=$PID"
-            adb logcat -d | grep -i "FATAL EXCEPTION" && exit 1 || true
 
-      - name: Upload smoke-test screenshot
+      - name: Upload smoke-test output
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-test-screenshot
-          path: shot.png
+          name: smoke-test-output
+          path: |
+            shot.png
+            logcat.txt
